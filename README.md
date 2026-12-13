@@ -2,7 +2,8 @@
 
 Runs on a jailbroken PS5 and mounts games from the internal SSD, the M.2 drive and USB drives: each game gets
 its own home-screen tile without being installed. It reads debug FPKG (`.pkg`), game folders (plain, or packed
-into `zstd` or `LZ4` asset packs) and `exfat`, `ffpkg`, `ffpfs` and `ffpfsc` images.
+into `zstd` or `LZ4` asset packs) and `exfat`, `ffpkg`, `ffpfs` and `ffpfsc` images. PS4 games work too: game
+folders, images and fake-signed `.pkg` files.
 
 ## Features
 
@@ -11,7 +12,9 @@ into `zstd` or `LZ4` asset packs) and `exfat`, `ffpkg`, `ffpfs` and `ffpfsc` ima
   internal SSD instead.
 - **Library**: every game found on the console's drives, with covers, search and drive filters, and the
   games installed on the console beside them.
-- **Console installer**: FPKG games, patches and DLC install through the console's own installer.
+- **PS4 games**: PS4 game folders and images get their own tile the same way, and a fake-signed PS4 base `.pkg`
+  is fake-installed without unpacking it.
+- **Console installer**: FPKG games, patches and DLC install through the console's own installer, PS4 ones too.
 - **Backports**: a `backports/<TITLE_ID>` folder is applied at launch, to installed games too.
 - **ampr-emu-ng bundled**, plus the DLC and PlayGo emulators for games that need them and ship none.
 - **Fan control**: a fan target temperature while a game runs or all the time, with per-game targets.
@@ -65,6 +68,19 @@ the source `.pkg` once the install is done.
 
 Games installed on the console (`/user/app`, extended storage) show in the Library too. Kraken Mount never
 mounts, hides or deletes them.
+
+## PS4 games
+
+A PS4 game (title id `CUSA...`) is found by its `sce_sys/param.sfo` and shows under the PS4 filter in the
+Library. A game folder or an image registers like a PS5 game. A fake-signed PS4 base `.pkg` is
+fake-installed: Kraken Mount writes the files an install leaves behind, links them to the `.pkg` where it
+lies, and the console reads the package itself at launch. A package that can't be fake-installed gets a
+card with only **Install**, which sends it to the console's installer.
+
+PS4 games get no ampr-emu-ng, no DLC or PlayGo emulator, no fakelib and no backport. Trophies work only for an
+installed or fake-installed game; a folder or image game runs without them. A patch needs the game installed
+through the console's installer first: a registered folder or image game and a fake install don't take one.
+DLC `.pkg` files install from the Install tab.
 
 ## Backports
 
@@ -143,6 +159,9 @@ game ships is upgraded; any other copy is kept.
 Thanks to **[ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk)** for the PS5 toolchain, and to
 **[ps5-dump-forge](https://github.com/quer3q/ps5-dump-forge)** for the console install path
 (`ps5/installer.c`), the build setup, the self copy, the home-screen tile, the toasts and the image readers.
+
+Thanks to **[gasb07](https://github.com/gasb07)** for **[ps4mount](https://github.com/gasb07/ps4mount)**: the
+PS4 fake install is ported from it.
 
 ## License
 

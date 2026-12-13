@@ -427,11 +427,14 @@ impl Session {
         }
         // Folder and pkg games carry their backport in /app0 already (register.rs unionfs, the cache).
         let installed = crate::cache::stamp_kind(tid).as_deref() == Some("installed");
-        let backport = installed.then(|| Want { backport: crate::cache::stamp_backport(tid), hide_ampr: crate::cache::ng_dropped(tid) })
+        // PS4 titles (untested on a console): no NSFS redirects, no kstuff verdict (`title_of` is
+        // unverified for PS4 processes), no fonts nullfs (mount_fonts); the session still holds `running`.
+        let ps4 = crate::scan::ps4(tid);
+        let backport = (installed && !ps4).then(|| Want { backport: crate::cache::stamp_backport(tid), hide_ampr: crate::cache::ng_dropped(tid) })
             .filter(|w| w.backport.is_some() || w.hide_ampr);
         Session {
             tid: tid.to_string(), lib: None, srcs, layers: Vec::new(), data: Vec::new(), made: Vec::new(), drives: None, drive_tries: Vec::new(), ready: None, pids: Vec::new(), cleanup: None, kept: false, no_game: false, grace: None, no_pid: false,
-            exits: Vec::new(), backport, redirected: None, seen: now_ms(), kstuff: fake_signed(tid, installed),
+            exits: Vec::new(), backport, redirected: None, seen: now_ms(), kstuff: !ps4 && fake_signed(tid, installed),
         }
     }
 
@@ -533,6 +536,9 @@ impl Session {
     /// SMP mount_sandbox_fonts: the console's fonts, read-only, for every title (the sandbox has no
     /// /preinst). None on a firmware without the folder.
     fn mount_fonts(&mut self, lib: &str) {
+        if crate::scan::ps4(&self.tid) {
+            return;
+        }
         if std::path::Path::new(FONTS).is_dir() {
             self.mount_dir(&format!("{}{FONTS}", sandbox_dir(lib)), FONTS, libc::MNT_RDONLY as i32);
         }
@@ -541,6 +547,10 @@ impl Session {
     /// SMP mount_sandbox_directory: nullfs of /data and every mounted /mnt/usbN, /mnt/extN in the
     /// sandbox (ng needs /data; the sandbox has none), then the fonts, writable /app0, /app0/kraken.
     fn mount_data(&mut self, lib: &str) {
+        // A fake-installed PS4 title (untested on a console): nothing is mounted in its sandbox, the session only tracks the process.
+        if crate::cache::stamp_kind(&self.tid).as_deref() == Some("ps4pkg") {
+            return;
+        }
         let root = sandbox_dir(lib);
         self.mount_dir(&format!("{root}/data"), "/data", 0);
         let mut drives = Vec::new();
@@ -1118,7 +1128,7 @@ impl Watcher {
             // Our writable /app0 before /app0/kraken (data unmounts last-in first). Not for an
             // installed title: its /app0 can be the system's own rw nullfs.
             let (path, from) = (format!("{root}/app0"), format!("/system_ex/app/{tid}"));
-            if titles.contains(&tid) && crate::cache::stamp_kind(&tid).as_deref() != Some("installed") {
+            if titles.contains(&tid) && !matches!(crate::cache::stamp_kind(&tid).as_deref(), Some("installed" | "ps4pkg")) {
                 for m in all.iter().filter(|m| m.on == path && m.fstype == "nullfs" && m.from == from && !m.rdonly) {
                     s.data.push((path.clone(), m.fsid));
                 }
