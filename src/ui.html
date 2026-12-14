@@ -1720,6 +1720,9 @@ html.kbd .sheet button.primary:focus { background: var(--accent); border-color: 
       <label class="row m-row" id="m-ng-row" hidden><span><span class="lbl" data-i18n="ngLbl">ampr-emu-ng</span>
         <span class="hint" id="m-ng-hint" data-i18n="ngHint">On: the game runs through ampr-emu-ng (an installed debug FPKG starts from its app.pkg, without the console's license check). Off: the console's own AMPR.</span></span>
         <input type="checkbox" id="m-ng"></label>
+      <label class="row m-row" id="m-drive-row" hidden><span><span class="lbl" data-i18n="driveRwLbl">Writable drives</span>
+        <span class="hint" data-i18n="driveRwHint">On: the title can write to /mnt/usbN and /mnt/extN. Off: read-only.</span></span>
+        <input type="checkbox" id="m-drive"></label>
       <div class="m-err" id="m-err"></div>
     </div>
     <div class="storage-line">
@@ -1826,6 +1829,7 @@ var MSG = {
     ngLbl: 'ampr-emu-ng', ngHint: 'On: the game runs through ampr-emu-ng (an installed debug FPKG starts from its app.pkg, without the console\'s license check). Off: the console\'s own AMPR.',
     ngForcedHint: 'Always on: this installed game carries its own ampr emulator (fakelib/libSceAmpr.sprx inside its package) and runs only through ampr-emu-ng. To run it natively, rebuild the package without the fakelib folder and install it again.',
     ngFolderHint: 'Turn off if the game closes right after the ampr-emu-ng notice.',
+    driveRwLbl: 'Writable drives', driveRwHint: 'On: the title can write to /mnt/usbN and /mnt/extN. Off: read-only.',
     discTitle: 'Launch from the disc', discText: 'Retail copy: it starts only with its disc in the console, from the home screen. Kraken Mount cannot launch it.',
     szGame: 'Game', szDlc: 'DLC', szSave: 'Save', szCache: 'Cache',
     szPart: '{part} {size}', szNa: '{part} n/a', szTotal: 'Total {size}',
@@ -6372,6 +6376,11 @@ function renderModal() {
   if (ngHint.getAttribute('data-i18n') !== ngKey) { ngHint.setAttribute('data-i18n', ngKey); setText(ngHint, t(ngKey)); }
   if (!ng._busy) ng.checked = !g.ng_off;
   ng.disabled = !!ng._busy || !!g.ng_forced || g.status === 'duplicate' || g.status === 'building';
+  // The writable-drive switch: drive_off is null for homebrew (already writable, no switch).
+  var dr = $('m-drive');
+  $('m-drive-row').hidden = retail || g.drive_off == null;
+  if (!dr._busy) dr.checked = !g.drive_off;
+  dr.disabled = !!dr._busy || g.status === 'duplicate' || g.status === 'building';
 }
 function renderSizes(sizes) {
   var stack = $('m-stack'), legend = $('m-legend');
@@ -6541,6 +6550,7 @@ async function postSwitch(box, route, field) {
 }
 $('m-playgo').onchange = function () { postSwitch(this, 'playgo', 'playgo_off'); };
 $('m-ng').onchange = function () { postSwitch(this, 'ng', 'ng_off'); };
+$('m-drive').onchange = function () { postSwitch(this, 'drive', 'drive_off'); };
 $('m-delete').onclick = function () {
   var g = openTid && findGame(openTid);
   if (!g) return;

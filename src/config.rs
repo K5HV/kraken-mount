@@ -30,6 +30,10 @@ pub struct Settings {
     /// and the emulators stay). zstd and LZ4 folders and pkg games always get it: they cannot start
     /// without it. Per title: `ng_folder`.
     pub ampr_off: Vec<String>,
+    /// Title ids whose sandbox USB/ext aliases stay writable. A game (CUSA/PPSA, also a PPSA-id
+    /// homebrew) gets them read-only; one that writes its own files on the drive (an emulator's
+    /// per-game config) needs the title listed here.
+    pub drive_rw: Vec<String>,
     pub ampr_auto_update: bool,
     pub backports: bool,
     pub scan_interval_secs: u64,
@@ -124,6 +128,7 @@ impl Default for Settings {
             playgo_off: Vec::new(),
             overlay_off: Vec::new(),
             ampr_off: Vec::new(),
+            drive_rw: Vec::new(),
             ampr_auto_update: true,
             backports: true,
             scan_interval_secs: 10,
@@ -167,6 +172,7 @@ const HELP: &[(&str, &str)] = &[
     ("playgo_off", "title ids that get no bundled PlayGo stub (pgo_stub): not added, not upgraded; a libScePlayGo.sprx the game ships stays (a change only refreshes fakelib/)"),
     ("overlay_off", "title ids (folder and installed games; a pkg game keeps its overlay) that get no fakelib overlay at launch: not the game's fakelib/, not ampr-emu-ng, not the emulators (a change only refreshes fakelib/)"),
     ("ampr_off", "title ids of plain folder games that get no ampr-emu-ng even with inject_ampr; their own fakelib/ and the emulators stay (zstd/LZ4 folders and pkg games always get it; a change only refreshes fakelib/)"),
+    ("drive_rw", "title ids whose sandbox USB/ext drive aliases mount read-write: a game (CUSA/PPSA, also a PPSA-id homebrew) gets them read-only, so list a title that writes its own files there (an emulator's per-game config)"),
     ("ampr_auto_update", "true = once per start, download a newer ampr-emu-ng release from GitHub (a hand-placed libSceAmpr.sprx is kept)"),
     ("backports", "true = apply backports/<TID>* from the game's scan root, then the other roots, then /data/homebrew"),
     ("scan_interval_seconds", "scan loop period, 1..3600"),
@@ -264,6 +270,12 @@ fn set(s: &mut Settings, key: &str, v: &str) -> Result<(), String> {
             }
         }
         "ampr_off" => return Err(format!("expected a title id like PPSA01556, got {v:?}")),
+        "drive_rw" if crate::scan::valid_tid(v) => {
+            if !s.drive_rw.iter().any(|t| t == v) {
+                s.drive_rw.push(v.to_string());
+            }
+        }
+        "drive_rw" => return Err(format!("expected a title id like PPSA01556, got {v:?}")),
         "ampr_auto_update" => s.ampr_auto_update = flag(v)?,
         // Removed setting (the game's fakelib is always used in full): ignored, dropped on the next save.
         "game_fakelib" => {}
@@ -464,6 +476,8 @@ fn parse(text: &str) -> Settings {
                 s.ampr_installed_off.clear();
             } else if k == "ampr_off" {
                 s.ampr_off.clear();
+            } else if k == "drive_rw" {
+                s.drive_rw.clear();
             } else if k == "exclude" {
                 s.exclude.clear();
             } else if k == "include" {
@@ -529,6 +543,10 @@ fn render(s: &Settings) -> String {
             "ampr_off" => {
                 let items: Vec<String> = s.ampr_off.iter().map(|t| toml_quote(t)).collect();
                 out += &format!("ampr_off = [{}]\n", items.join(", "));
+            }
+            "drive_rw" => {
+                let items: Vec<String> = s.drive_rw.iter().map(|t| toml_quote(t)).collect();
+                out += &format!("drive_rw = [{}]\n", items.join(", "));
             }
             "ampr_auto_update" => out += &format!("{k} = {}\n", s.ampr_auto_update),
             "backports" => out += &format!("{k} = {}\n", s.backports),
@@ -634,6 +652,7 @@ pub fn to_json(s: &Settings) -> Value {
         "playgo_off": s.playgo_off,
         "overlay_off": s.overlay_off,
         "ampr_off": s.ampr_off,
+        "drive_rw": s.drive_rw,
         "ampr_auto_update": s.ampr_auto_update,
         "backports": s.backports,
         "scan_interval_seconds": s.scan_interval_secs,
@@ -668,8 +687,8 @@ pub fn from_json(v: &Value) -> Result<Settings, String> {
     let mut s = Settings::default();
     for (k, val) in obj {
         let vals: Vec<&Value> = match (k.as_str(), val) {
-            ("scanpath" | "exclude" | "include" | "playgo_off" | "overlay_off" | "ampr_installed_on" | "ampr_installed_off" | "ampr_off" | "fan_games" | "image_sector", Value::Array(a)) => a.iter().collect(),
-            ("scanpath" | "exclude" | "include" | "playgo_off" | "overlay_off" | "ampr_installed_on" | "ampr_installed_off" | "ampr_off" | "fan_games" | "image_sector", _) => return Err(format!("{k}: expected an array of strings")),
+            ("scanpath" | "exclude" | "include" | "playgo_off" | "overlay_off" | "ampr_installed_on" | "ampr_installed_off" | "ampr_off" | "drive_rw" | "fan_games" | "image_sector", Value::Array(a)) => a.iter().collect(),
+            ("scanpath" | "exclude" | "include" | "playgo_off" | "overlay_off" | "ampr_installed_on" | "ampr_installed_off" | "ampr_off" | "drive_rw" | "fan_games" | "image_sector", _) => return Err(format!("{k}: expected an array of strings")),
             _ => vec![val],
         };
         for x in vals {

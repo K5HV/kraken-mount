@@ -885,8 +885,14 @@ impl Session {
 }
 
 /// Games (CUSA/PPSA) get the sandbox USB/ext aliases read-only (ng reads nothing there); homebrew rw.
+/// A title in `drive_rw` keeps them rw too: a PPSA-id homebrew such as an emulator writes its own
+/// files (per-game config) on the drive.
 fn drive_flags(tid: &str) -> i32 {
-    if crate::scan::homebrew(tid) { 0 } else { libc::MNT_RDONLY as i32 }
+    if crate::scan::homebrew(tid) || crate::config::load().drive_rw.iter().any(|t| t == tid) {
+        0
+    } else {
+        libc::MNT_RDONLY as i32
+    }
 }
 
 /// The dirs of `made` at or above `gone`, minus any still above a `mounted` path; deepest first.

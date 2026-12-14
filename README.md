@@ -106,6 +106,13 @@ out (the install's copy is hidden at launch through NSFS, and the backport's is 
 runs. An internal debug FPKG install whose package carries its own ampr emulator always runs through
 ampr-emu-ng, because on the system's AMPR it hangs the console. The game sheet locks the switch on for it.
 
+## Writable drives for homebrew
+
+A title's sandbox sees `/mnt/usbN` and `/mnt/extN` read-only. A homebrew app that keeps its own files on the
+drive it runs from (an emulator's per-game config, for example) needs them writable: turn on **Writable
+drives** in its game sheet, or list its title id in the `drive_rw` setting. It takes effect at the title's
+next launch. A homebrew whose id is not `PPSA`/`CUSA` is already writable.
+
 ## DLC and PlayGo emulators
 
 A game that needs the DLC or PlayGo emulator and ships none gets the bundled one in its fakelib (setting

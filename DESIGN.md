@@ -219,6 +219,7 @@ A flat TOML subset: `key = value` with strings, `true`/`false`, integers and arr
 | `playgo_off` | [] | array of title ids (`playgo_off = ["PPSA01556"]`) that get no bundled PlayGo stub: pgo_stub is neither added nor upgraded, a `libScePlayGo.sprx` the game or backport ships stays as shipped; the dlc_emu set is unaffected. Per game from the UI (`POST /api/playgo/<TID>`); a change only refreshes `fakelib/` |
 | `overlay_off` | [] | array of title ids whose cache gets an empty `fakelib/`, so launch mounts no overlay: not the game's or backport's fakelib, not ampr-emu-ng, not the emulators; like any empty `fakelib/`, the launch watcher then mounts nothing in its sandbox but the read-only fonts (no `/data`, USB or writable `/app0`): the title runs as registered; an installed title's backport redirects into `/app0` still apply (see Launch). Folder and installed games only: a Kraken-mounted pkg needs ampr-emu-ng's pkg mode, so the web refuses it for a pkg (409) and a pkg source of a listed title keeps its fakelib. Set only by launchers (`/api/v1/games/fakelib`, e.g. Playden for its titles): the game sheet has no switch; a change only refreshes `fakelib/` |
 | `ampr_off` | [] | array of title ids of plain folder games that get no ampr-emu-ng even with `inject_ampr` (a game that dies right after the ampr-emu-ng notice); unlike `overlay_off`, the game's own `fakelib/` and the emulators stay. zstd and LZ4 folders (their packs need ampr-emu-ng) and pkg games always get it, listed or not (`Settings::ng_folder`). Per game from the game sheet's ampr-emu-ng switch (`POST /api/ng/<TID>`); a change only refreshes `fakelib/` |
+| `drive_rw` | [] | array of title ids whose sandbox `/mnt/usbN` / `/mnt/extN` aliases mount read-write instead of read-only. A game (CUSA/PPSA, also a PPSA-id homebrew) gets them read-only by default (ng reads nothing there), which breaks a title that writes its own files on the drive, such as an emulator's per-game config. Per game from the game sheet's Writable drives switch (`POST /api/drive/<TID>`); read at the next mount (`launch::drive_flags`, also for a drive plugged during the game) |
 | `ampr_auto_update` | true | once per start, download a newer ampr-emu-ng release from GitHub (a hand-placed `libSceAmpr.sprx` is kept) |
 | `backports` | true | apply `<scan root>/backports/<TID>*` |
 | `scan_interval_seconds` | 10 | scan loop period (1..3600) |
@@ -602,7 +603,7 @@ As before (SMP sm_fakelib port): unionfs of `caches/<TID>/fakelib` (when non-emp
 mount of the ampr dir. Also nullfs of `/data` at `<sandbox>/data`, plus a nullfs of every mounted
 `/mnt/usbN` / `/mnt/extN` at `<sandbox>/mnt/usbN` (pkg and packs on USB), `MNT_RDONLY` for a game (CUSA/PPSA, also a
 PPSA-id homebrew; ng reads nothing there) and read-write for homebrew (`scan::homebrew`; `launch::drive_flags`, also
-for a drive plugged during the game); `/data` stays read-write. Every title
+for a drive plugged during the game) and for a title in `drive_rw`; `/data` stays read-write. Every title
 gets a read-only nullfs of `/preinst/common/font` at `<sandbox>/preinst/common/font` when it exists (the console's fonts
 for homebrew text, also a PPSA-id homebrew such as PPSA99008; SMP `mount_sandbox_fonts`; `Session::mount_fonts`), with or without an overlay: with an empty
 `fakelib/` the watcher still waits for `<x>/common/lib` and mounts only the fonts. No setting. Then, once the system's
@@ -1163,6 +1164,7 @@ answers, and two copies would scan at once. The install fails and its marker mea
   ng_forced: bool (an installed row whose `app.pkg` carries its own ampr emulator, `scan::own_ampr`: runs through ng
   whatever the switch says; the sheet locks the switch on and highlights why in its hint),
   ng_off: bool|null (the game sheet's ampr-emu-ng switch: on installed rows `!ng_installed` (false when `ng_forced`) (an installed row run through ng reports `kind: "installed"`, its `path` is the `app.pkg`); on plain folders, while `inject_ampr` is on, `!ng_folder` (listed in `ampr_off`); null on the others and on every PS4 title, whose `overlay_off` is also true, so the sheet shows neither the ng nor the PlayGo switch),
+  drive_off: bool|null (the game sheet's Writable drives switch: `!drive_rw.contains(TID)`; null for a homebrew title, whose USB/ext aliases are already read-write; a change applies at the title's next launch),
   image: the `.exfat`/`.ffpkg`/`.ffpfs`/`.ffpfsc` file of an image game|null,
   retail: bool (only on the installed row of a retail install; 8 bytes of its app.pkg read per poll, ponytail)}],
 
@@ -1182,6 +1184,9 @@ answers, and two copies would scan at once. The install fails and its marker mea
 - `POST /api/playgo/<TID>`, body exactly `on` or `off` -> removes the title from / adds it to `playgo_off`,
   saves, applies, rescans, logs `<TID>: PlayGo stub on|off`, 204; 404 for an invalid or absent library
   title, 400 for any other body.
+- `POST /api/drive/<TID>`, body exactly `on` or `off` -> adds the title to / removes it from `drive_rw` (its
+  sandbox USB/ext aliases writable), saves, logs `<TID>: drives writable|read-only`, 204; 404 for an invalid or
+  absent library title, 400 for any other body. Takes effect at the title's next launch.
 - `POST /api/ng/<TID>`, body exactly `on` or `off` -> ampr-emu-ng for one installed game (`Kind::Installed` or
   `scan::installed_pkg`): the title leaves both `ampr_installed_on`/`_off`, then joins the one of its body when that
   differs from `ampr_installed`. For a plain folder game: `off` adds the title to `ampr_off`, `on` removes it; 409

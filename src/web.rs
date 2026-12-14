@@ -819,6 +819,7 @@ fn route(state: &Arc<State>, head: &str, body: &[u8], loopback: bool) -> Reply {
         }
         ("POST", p) if p.starts_with("/api/playgo/") => post_playgo(state, &p["/api/playgo/".len()..], body),
         ("POST", p) if p.starts_with("/api/ng/") => post_ng(state, &p["/api/ng/".len()..], body),
+        ("POST", p) if p.starts_with("/api/drive/") => post_drive(state, &p["/api/drive/".len()..], body),
         ("POST", p) if p.starts_with("/api/v1/") => v1(state, &p["/api/v1/".len()..], body),
         ("POST", p) if p.starts_with("/api/rebuild/") => rebuild(state, &p["/api/rebuild/".len()..]),
         ("POST", p) if p.starts_with("/api/uninstall/") => uninstall(state, &p["/api/uninstall/".len()..], body),
@@ -914,6 +915,9 @@ fn post_settings(state: &Arc<State>, body: &[u8]) -> Reply {
     if v.get("ampr_off").is_none() {
         s.ampr_off.clone_from(&file.ampr_off);
     }
+    if v.get("drive_rw").is_none() {
+        s.drive_rw.clone_from(&file.drive_rw);
+    }
     let sent_overlay = v.get("overlay_off").is_some();
     if !sent_overlay {
         s.overlay_off.clone_from(&file.overlay_off);
@@ -969,6 +973,24 @@ fn post_playgo(state: &State, tid: &str, body: &[u8]) -> Reply {
         return reply(500, "text/plain", e.to_string());
     }
     log!("{tid}: PlayGo stub {}", if off { "off" } else { "on" });
+    no_content()
+}
+
+/// POST /api/drive/<TID>, body `on` or `off`: the sandbox USB/ext aliases of one title writable
+/// (drive_rw). A game otherwise gets them read-only; takes effect at its next launch.
+fn post_drive(state: &State, tid: &str, body: &[u8]) -> Reply {
+    if !crate::scan::valid_tid(tid) || state.source(tid).is_none() {
+        return not_found();
+    }
+    let on = match body {
+        b"on" => true,
+        b"off" => false,
+        _ => return reply(400, "text/plain", "expected on or off"),
+    };
+    if let Err(e) = change_settings(state, &format!("{tid}: writable drives"), |s| set_member(&mut s.drive_rw, tid, on)) {
+        return reply(500, "text/plain", e.to_string());
+    }
+    log!("{tid}: drives {}", if on { "writable" } else { "read-only" });
     no_content()
 }
 
@@ -1175,6 +1197,13 @@ fn api_state(state: &State) -> Vec<u8> {
             Some(!settings.ng_folder(&g.src.title_id))
         } else {
             None
+        }.into();
+        // The game sheet's writable-drive switch: a game's USB/ext aliases are read-only (drive_rw
+        // lists the exceptions); homebrew is always writable, so no switch.
+        v["drive_off"] = if crate::scan::homebrew(&g.src.title_id) {
+            None
+        } else {
+            Some(!settings.drive_rw.iter().any(|t| *t == g.src.title_id))
         }.into();
         v["installed_version"] = have.map(|h| h.0).into();
         // Only the installed row: the Retail badge is the install's, not a .pkg's.
